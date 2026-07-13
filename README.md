@@ -12,10 +12,10 @@ During the live training you build a RESTful web service on top of a three-node 
 - [2. Start the Cluster](#2-start-the-cluster)
 - [3. Load the World Database](#3-load-the-world-database)
 - [4. Configure Spring Boot and the Thin Client](#4-configure-spring-boot-and-the-thin-client)
-- [5. Auto-Generated Repository Queries](#5-auto-generated-repository-queries)
-- [6. Direct Queries With SQL Joins](#6-direct-queries-with-sql-joins)
-- [7. REST Controller](#7-rest-controller)
-- [8. Build and Run](#8-build-and-run)
+- [5. Build and Run](#5-build-and-run)
+- [6. Auto-Generated Repository Queries](#6-auto-generated-repository-queries)
+- [7. Direct Queries With SQL Joins](#7-direct-queries-with-sql-joins)
+- [8. REST Controller](#8-rest-controller)
 - [Shutdown](#shutdown)
 - [Troubleshooting](#troubleshooting)
 
@@ -59,7 +59,7 @@ src/                      ← training source — edit these for the exercises
 ## 1. Clone the Project
 
 ```bash
-git clone -b gg8_docker https://github.com/GridGain-Demos/spring-data-training.git
+git clone https://github.com/GridGain-Demos/spring-data-training.git
 cd spring-data-training
 ```
 
@@ -217,9 +217,106 @@ ignite-client.addresses=${IGNITE_ADDRESS:localhost:10800}
 
 The `${IGNITE_ADDRESS:localhost:10800}` default lets the same jar run from the host (`localhost:10800`) and from the docker `app` sidecar (`IGNITE_ADDRESS=node1:10800` is baked into the compose service). The thin-client bean is auto-configured by the autoconfigure extension — no `IgniteConfig` class needed.
 
+### 4.4
+
+Demonstrate the Spring Boot integration by adding the following code to the Application.java class:
+
+```java
+	@Autowired
+	private IgniteClient ignite;
+
+	private Logger log = LoggerFactory.getLogger(Application.class);
+
+	@EventListener(ApplicationReadyEvent.class)
+	public void startupLogger() {
+		log.info("Table names existing in cluster: {}", ignite.cacheNames());
+
+		log.info("Node information:");
+		for (var n : ignite.cluster().nodes()) {
+			log.info("ID: {}, Version: {}", n.id(), n.version());
+		}
+	}
+```
+
 ---
 
-## 5. Auto-Generated Repository Queries
+## 5. Build and Run
+
+### Build
+
+Two paths — pick whichever suits your environment. The sidecar path requires no local SDK; the standalone path gives you IDE debugging and faster iteration.
+
+**Standalone (host Maven):**
+
+The cluster can stay up during a host Maven build.
+
+```bash
+mvn clean package
+```
+
+**Docker:**
+
+The cluster can stay up — the build writes to `libs/`, which the server nodes do not mount.
+
+```bash
+docker compose -f docker/docker-compose.yaml run --rm app mvn -B clean package
+```
+
+Both paths produce `libs/app.jar`.
+
+### Run
+
+Wait approximately 15 seconds after starting for the `Started Application in …` log line.
+
+**Standalone:**
+
+```bash
+java @src/main/resources/j17.params -jar libs/app.jar --server.port=18080
+```
+
+**PowerShell (standalone):**
+
+```powershell
+Start-Process java -ArgumentList '@src/main/resources/j17.params', '-jar', 'libs/app.jar', '--server.port=18080'
+```
+
+**Docker:**
+
+```bash
+docker compose -f docker/docker-compose.yaml run --rm -p 18080:18080 --name sd-app app java @/work/src/main/resources/j17.params -jar /work/libs/app.jar --server.port=18080
+```
+
+**PowerShell (Docker):**
+
+```powershell
+Start-Process docker -ArgumentList 'compose', '-f', 'docker/docker-compose.yaml', 'run', '--rm', '-p', '18080:18080', '--name', 'sd-app', 'app', 'java', '@/work/src/main/resources/j17.params', '-jar', '/work/libs/app.jar', '--server.port=18080'
+```
+
+`IGNITE_ADDRESS=node1:10800` is baked into the compose service so the `app` container reaches the cluster automatically.
+
+### Stop the application
+
+**Standalone:**
+
+```bash
+^C
+```
+
+**PowerShell (standalone):**
+
+```powershell
+Stop-Process -Name java -Force
+```
+
+**Docker:**
+
+```bash
+^C
+```
+
+---
+
+## 6. Auto-Generated Repository Queries
 
 Create `src/main/java/com/gridgain/training/spring/CountryRepository.java`:
 
@@ -253,9 +350,11 @@ void countryRepositoryWorks() {
 }
 ```
 
+Run the tests by building the project again, as described in Section 5 above.
+
 ---
 
-## 6. Direct Queries With SQL Joins
+## 7. Direct Queries With SQL Joins
 
 Create `src/main/java/com/gridgain/training/spring/CityRepository.java`:
 
@@ -298,9 +397,11 @@ void cityRepositoryWorks() {
 }
 ```
 
+Run the tests by building the project again, as described in Section 5 above.
+
 ---
 
-## 7. REST Controller
+## 8. REST Controller
 
 Create `src/main/java/com/gridgain/training/spring/WorldDatabaseController.java`:
 
@@ -327,61 +428,9 @@ public class WorldDatabaseController {
 }
 ```
 
----
+### Start Spring Boot Server
 
-## 8. Build and Run
-
-### Build
-
-Two paths — pick whichever suits your environment. The sidecar path requires no local SDK; the standalone path gives you IDE debugging and faster iteration.
-
-**Standalone (host Maven):**
-
-The cluster can stay up during a host Maven build.
-
-```bash
-mvn clean package -DskipTests
-```
-
-**Docker:**
-
-The cluster can stay up — the build writes to `libs/`, which the server nodes do not mount.
-
-```bash
-docker compose -f docker/docker-compose.yaml run --rm app mvn -B clean package -DskipTests
-```
-
-Both paths produce `libs/app.jar`.
-
-### Run
-
-Wait approximately 15 seconds after starting for the `Started Application in …` log line.
-
-**Standalone:**
-
-```bash
-java @src/main/resources/j17.params -jar libs/app.jar --server.port=18080 &
-```
-
-**PowerShell (standalone):**
-
-```powershell
-Start-Process java -ArgumentList '@src/main/resources/j17.params', '-jar', 'libs/app.jar', '--server.port=18080'
-```
-
-**Docker:**
-
-```bash
-docker compose -f docker/docker-compose.yaml run --rm -p 18080:18080 --name sd-app app java @/work/src/main/resources/j17.params -jar /work/libs/app.jar --server.port=18080 &
-```
-
-**PowerShell (Docker):**
-
-```powershell
-Start-Process docker -ArgumentList 'compose', '-f', 'docker/docker-compose.yaml', 'run', '--rm', '-p', '18080:18080', '--name', 'sd-app', 'app', 'java', '@/work/src/main/resources/j17.params', '-jar', '/work/libs/app.jar', '--server.port=18080'
-```
-
-`IGNITE_ADDRESS=node1:10800` is baked into the compose service so the `app` container reaches the cluster automatically.
+Follow the steps in Section 5 to rebuild and start your Spring Boot server
 
 ### Verify the endpoints
 
@@ -399,33 +448,9 @@ curl.exe -s "http://localhost:18080/api/mostPopulated?limit=5"
 
 Expect `[["Mumbai (Bombay)",10500000,"India"],["Seoul",...],...]` with HTTP 200.
 
-### Stop the application
-
-**Standalone:**
-
-```bash
-kill %1
-```
-
-`%1` refers to the first job backgrounded in this shell session with `&`. Run this in the same terminal where you started the app.
-
-**PowerShell (standalone):**
-
-```powershell
-Stop-Process -Name java -Force
-```
-
-**Docker:**
-
-```bash
-docker rm -f sd-app
-```
-
 ---
 
 ## Shutdown
-
-> **Note:** This training cluster uses in-memory storage only. All data loaded in step 4 is lost when the cluster stops. Re-run the SQL script after the next `up -d`.
 
 ```bash
 docker compose -f docker/docker-compose.yaml down
