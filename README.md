@@ -10,8 +10,8 @@ During the live training you build a RESTful web service on top of a three-node 
 - [Project Layout](#project-layout)
 - [1. Clone the Project](#1-clone-the-project)
 - [2. Start the Cluster](#2-start-the-cluster)
-- [3. Configure Spring Boot and the Thin Client](#3-configure-spring-boot-and-the-thin-client)
-- [4. Load the World Database](#4-load-the-world-database)
+- [3. Load the World Database](#3-load-the-world-database)
+- [4. Configure Spring Boot and the Thin Client](#4-configure-spring-boot-and-the-thin-client)
 - [5. Auto-Generated Repository Queries](#5-auto-generated-repository-queries)
 - [6. Direct Queries With SQL Joins](#6-direct-queries-with-sql-joins)
 - [7. REST Controller](#7-rest-controller)
@@ -93,9 +93,61 @@ Expect `servers=3` in the output.
 
 ---
 
-## 3. Configure Spring Boot and the Thin Client
+## 3. Load the World Database
 
-### 3.1 Add dependencies to `pom.xml`
+### 3.1 Bind the cache entries to Java types
+
+Edit `docker/sql/world.sql`. On the `CREATE TABLE Country` statement, add `VALUE_TYPE` inside the `WITH` clause:
+
+```sql
+) WITH "template=partitioned, backups=1, CACHE_NAME=Country, VALUE_TYPE=com.gridgain.training.spring.model.Country";
+```
+
+On the `CREATE TABLE City` statement, add both `VALUE_TYPE` and `KEY_TYPE`:
+
+```sql
+) WITH "template=partitioned, backups=1, affinityKey=CountryCode, CACHE_NAME=City, VALUE_TYPE=com.gridgain.training.spring.model.City, KEY_TYPE=com.gridgain.training.spring.model.CityKey";
+```
+
+These bindings make Ignite's binary metadata point at the Java model classes so the thin client can round-trip query results into `Country` and `City` objects.
+
+### 3.2 Run the SQL script
+
+**Bash:**
+
+```bash
+docker compose -f docker/docker-compose.yaml exec -T node1 /opt/gridgain/bin/sqlline.sh -u "jdbc:ignite:thin://127.0.0.1/" --silent=true -f /tmp/world.sql
+```
+
+**PowerShell:**
+
+```powershell
+cmd /c "docker compose -f docker/docker-compose.yaml exec -T node1 /opt/gridgain/bin/sqlline.sh -u ""jdbc:ignite:thin://127.0.0.1/"" --silent=true -f /tmp/world.sql"
+```
+
+Verify row counts:
+
+**Bash:**
+
+```bash
+printf 'SELECT COUNT(*) FROM Country;\nSELECT COUNT(*) FROM City;\n!quit\n' | docker compose -f docker/docker-compose.yaml exec -T node1 /opt/gridgain/bin/sqlline.sh -u "jdbc:ignite:thin://127.0.0.1/" --silent=true
+```
+
+**PowerShell:**
+
+```powershell
+"SELECT COUNT(*) FROM Country;", "SELECT COUNT(*) FROM City;", "!quit" | Out-File -Encoding ascii verify.sql
+cmd /c "docker compose -f docker/docker-compose.yaml exec -T node1 /opt/gridgain/bin/sqlline.sh -u ""jdbc:ignite:thin://127.0.0.1/"" --silent=true < verify.sql"
+Remove-Item verify.sql
+```
+
+Expect **239** countries and **4079** cities.
+
+---
+
+## 4. Configure Spring Boot and the Thin Client
+
+### 4.1 Add dependencies to `pom.xml`
 
 Add these entries to the `<dependencies>` block. The extensions provide the `IgniteRepository` interface backed by an auto-configured thin client:
 
@@ -141,7 +193,7 @@ Add these entries to the `<dependencies>` block. The extensions provide the `Ign
 
 The skeleton already declares `org.gridgain:ignite-core:8.9.35` — leave that alone.
 
-### 3.2 Enable the Spring Data Ignite repositories
+### 4.2 Enable the Spring Data Ignite repositories
 
 Edit `src/main/java/com/gridgain/training/spring/Application.java` and add `@EnableIgniteRepositories`:
 
@@ -155,7 +207,7 @@ public class Application {
 }
 ```
 
-### 3.3 Point Spring Boot at the cluster
+### 4.3 Point Spring Boot at the cluster
 
 Edit `src/main/resources/application.properties`:
 
@@ -164,58 +216,6 @@ ignite-client.addresses=${IGNITE_ADDRESS:localhost:10800}
 ```
 
 The `${IGNITE_ADDRESS:localhost:10800}` default lets the same jar run from the host (`localhost:10800`) and from the docker `app` sidecar (`IGNITE_ADDRESS=node1:10800` is baked into the compose service). The thin-client bean is auto-configured by the autoconfigure extension — no `IgniteConfig` class needed.
-
----
-
-## 4. Load the World Database
-
-### 4.1 Bind the cache entries to Java types
-
-Edit `docker/sql/world.sql`. On the `CREATE TABLE Country` statement, add `VALUE_TYPE` inside the `WITH` clause:
-
-```sql
-) WITH "template=partitioned, backups=1, CACHE_NAME=Country, VALUE_TYPE=com.gridgain.training.spring.model.Country";
-```
-
-On the `CREATE TABLE City` statement, add both `VALUE_TYPE` and `KEY_TYPE`:
-
-```sql
-) WITH "template=partitioned, backups=1, affinityKey=CountryCode, CACHE_NAME=City, VALUE_TYPE=com.gridgain.training.spring.model.City, KEY_TYPE=com.gridgain.training.spring.model.CityKey";
-```
-
-These bindings make Ignite's binary metadata point at the Java model classes so the thin client can round-trip query results into `Country` and `City` objects.
-
-### 4.2 Run the SQL script
-
-**Bash:**
-
-```bash
-docker compose -f docker/docker-compose.yaml exec -T node1 /opt/gridgain/bin/sqlline.sh -u "jdbc:ignite:thin://127.0.0.1/" --silent=true -f /tmp/world.sql
-```
-
-**PowerShell:**
-
-```powershell
-cmd /c "docker compose -f docker/docker-compose.yaml exec -T node1 /opt/gridgain/bin/sqlline.sh -u ""jdbc:ignite:thin://127.0.0.1/"" --silent=true -f /tmp/world.sql"
-```
-
-Verify row counts:
-
-**Bash:**
-
-```bash
-printf 'SELECT COUNT(*) FROM Country;\nSELECT COUNT(*) FROM City;\n!quit\n' | docker compose -f docker/docker-compose.yaml exec -T node1 /opt/gridgain/bin/sqlline.sh -u "jdbc:ignite:thin://127.0.0.1/" --silent=true
-```
-
-**PowerShell:**
-
-```powershell
-"SELECT COUNT(*) FROM Country;", "SELECT COUNT(*) FROM City;", "!quit" | Out-File -Encoding ascii verify.sql
-cmd /c "docker compose -f docker/docker-compose.yaml exec -T node1 /opt/gridgain/bin/sqlline.sh -u ""jdbc:ignite:thin://127.0.0.1/"" --silent=true < verify.sql"
-Remove-Item verify.sql
-```
-
-Expect **239** countries and **4079** cities.
 
 ---
 
