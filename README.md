@@ -2,7 +2,7 @@
 
 A free instructor-led training on building Spring Boot applications backed by a GridGain / Apache Ignite cluster using Spring Data repositories and the thin client. Check the [complete schedule](https://www.gridgain.com/products/services/training/apache-ignite-spring-boot-and-spring-data-development) and join an upcoming session.
 
-During the live training you build a RESTful web service on top of a three-node GG8 cluster: Spring Data repositories for `Country` and `City`, a `@Query` SQL join for top-N most-populated cities, and a single REST endpoint that exercises the full stack. When you are done, diff your work against the finished solution on the [`gg8_docker_solution`](https://github.com/GridGain-Demos/spring-data-training/tree/gg8_docker_solution) branch.
+During the live training you build a RESTful web service on top of a three-node GG8 cluster: Spring Data repositories for `Country` and `City`, a `@Query` SQL join for top-N most-populated cities, and a single REST endpoint that exercises the full stack.
 
 ## Table of Contents
 
@@ -67,7 +67,7 @@ cd spring-data-training
 
 ## 2. Start the Cluster
 
-You should have received a license key a day or two before this session. Check your spam folder if you have not seen it yet. If you registered at the last minute, you can download a key from [our website](https://www.gridgain.com/tryfree).
+You should have received a license key a day or two before this session. Check your spam folder if you have not seen it yet. If you registered at the last minute, we'll share the key in the training, or you can download a key from [our website](https://www.gridgain.com/tryfree).
 
 Copy your license key to the `docker` folder. Ensure it's called `gridgain-license.xml`.
 
@@ -217,7 +217,7 @@ ignite-client.addresses=${IGNITE_ADDRESS:localhost:10800}
 
 The `${IGNITE_ADDRESS:localhost:10800}` default lets the same jar run from the host (`localhost:10800`) and from the docker `app` sidecar (`IGNITE_ADDRESS=node1:10800` is baked into the compose service). The thin-client bean is auto-configured by the autoconfigure extension — no `IgniteConfig` class needed.
 
-### 4.4
+### 4.4 Add autowired connect to the GridGain cluster
 
 Demonstrate the Spring Boot integration by adding the following code to the Application.java class:
 
@@ -345,8 +345,8 @@ Add a test in `src/test/java/com/gridgain/training/spring/ApplicationTests.java`
 
 @Test
 void countryRepositoryWorks() {
-    System.out.println("count=" +
-        countryRepository.findByPopulationGreaterThanOrderByPopulationDesc(100_000_000).size());
+    var results = countryRepository.findByPopulationGreaterThanOrderByPopulationDesc(100_000_000).size();
+    Assertions.assertTrue(results > 0);
 }
 ```
 
@@ -392,8 +392,12 @@ Extend the test:
 
 @Test
 void cityRepositoryWorks() {
-    System.out.println("city = " + cityRepository.findById(34));
-    System.out.println("top 5 = " + cityRepository.findTopXMostPopulatedCities(5));
+    var city = cityRepository.findById(34);
+    Assertions.assertEquals("Tirana", city.getValue().getName());
+
+    var populatedCities = cityRepository.findTopXMostPopulatedCities(5);
+    Assertions.assertEquals(5, populatedCities.size());
+    Assertions.assertEquals("Mumbai (Bombay)", populatedCities.get(0).get(0));
 }
 ```
 
