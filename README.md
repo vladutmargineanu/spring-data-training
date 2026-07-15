@@ -97,7 +97,7 @@ Expect `servers=3` in the output.
 
 ### 3.1 Bind the cache entries to Java types
 
-Edit `docker/sql/world.sql`. On the `CREATE TABLE Country` statement, add `VALUE_TYPE` inside the `WITH` clause:
+Edit `config/world.sql`. On the `CREATE TABLE Country` statement, add `VALUE_TYPE` inside the `WITH` clause:
 
 ```sql
 ) WITH "template=partitioned, backups=1, CACHE_NAME=Country, VALUE_TYPE=com.gridgain.training.spring.model.Country";
@@ -116,13 +116,13 @@ These bindings make Ignite's binary metadata point at the Java model classes so 
 **Bash:**
 
 ```bash
-docker compose -f docker/docker-compose.yaml exec -T node1 /opt/gridgain/bin/sqlline.sh -u "jdbc:ignite:thin://127.0.0.1/" --silent=true -f /tmp/world.sql
+docker compose -f docker/docker-compose.yaml exec -T node1 /opt/gridgain/bin/sqlline.sh -u "jdbc:ignite:thin://127.0.0.1/" --silent=true < config/world.sql
 ```
 
 **PowerShell:**
 
 ```powershell
-cmd /c "docker compose -f docker/docker-compose.yaml exec -T node1 /opt/gridgain/bin/sqlline.sh -u ""jdbc:ignite:thin://127.0.0.1/"" --silent=true -f /tmp/world.sql"
+cmd /c "docker compose -f docker/docker-compose.yaml exec -T node1 /opt/gridgain/bin/sqlline.sh -u ""jdbc:ignite:thin://127.0.0.1/"" --silent=true < config/world.sql"
 ```
 
 Verify row counts:
@@ -251,7 +251,7 @@ Two paths — pick whichever suits your environment. The sidecar path requires n
 The cluster can stay up during a host Maven build.
 
 ```bash
-mvn clean package
+mvn clean package -DskipTests
 ```
 
 **Docker:**
@@ -259,7 +259,7 @@ mvn clean package
 The cluster can stay up — the build writes to `libs/`, which the server nodes do not mount.
 
 ```bash
-docker compose -f docker/docker-compose.yaml run --rm app mvn -B clean package
+docker compose -f docker/docker-compose.yaml run --rm app mvn -B clean package -DskipTests
 ```
 
 Both paths produce `libs/app.jar`.

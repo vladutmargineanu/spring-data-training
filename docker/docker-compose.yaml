@@ -27,7 +27,6 @@ services:
       - ./config/ignite-log4j2.xml:/opt/gridgain/config/ignite-log4j2.xml:ro
       - ./gridgain-license.xml:/opt/gridgain/gridgain-license.xml
       - ./data/node1:/opt/gridgain/work
-      - ./sql/world.sql:/tmp/world.sql
 
   node2:
     <<: *gg-node
